@@ -42,3 +42,22 @@ An end-to-end, incremental data engineering pipeline built on **Databricks (PySp
 | **`workspace.gold.dim_weather_code`** | Dimension | **1 row per WMO meteorological condition code** (`weather_code`) | `weather_code` (PK), `weather_description`, `weather_category` |
 
 ---
+
+## Setup & Execution Steps
+
+1. **Workspace Setup:** Open **Databricks Free Edition** (Serverless compute) and import `01_ingest_bronze.py`, `02_transform_silver.py`, and `03_build_gold.py` into a workspace folder (e.g., `weather_pipeline`).
+2. **Manual Run (Optional):** Run the notebooks sequentially (`01` → `02` → `03`) to initialize schemas (`bronze`, `silver`, `gold`, `audit`), load initial data, and verify incremental idempotency on re-run.
+3. **Orchestration (Databricks Workflows):**
+   * Create a Job named `OpenMeteo_Medallion_Pipeline` with three chained notebook tasks (`ingest_bronze` → `transform_silver` → `build_gold`).
+   * Configure **2 retries** (30-second backoff) per task and attach a daily scheduled trigger.
+   * Click **Run now** to execute the full pipeline end-to-end.
+4. **SQL Analysis:** Open Databricks **SQL Editor** or a SQL notebook and execute the 5 queries in `queries.sql`.
+
+---
+
+## Design Choices & Assumptions
+
+* **UTC Standardization:** All API timestamps are requested and stored in UTC so daily aggregations across international time zones align consistently.
+* **Append-Only Quarantine History:** While `silver.weather_cleaned` and `gold.fact_weather_daily_summary` use Delta `MERGE` upserts to avoid duplicate business records on re-run, `silver.weather_rejected` is intentionally append-only and tagged with `run_id` and `rejected_at` to preserve an immutable audit trail of anomalies.
+* **Synthetic Anomaly Injection for Continuous DQ Verification:** Because Open-Meteo's production feed is typically clean, `02_transform_silver.py` injects 2 controlled out-of-range sensor records per run (`temperature = 142.5°C` and `humidity = -15%`) to verify and demonstrate quarantine routing on every execution.
+* **Security & Credentials:** No API keys, passwords, or workspace tokens are stored or committed anywhere in this repository.
